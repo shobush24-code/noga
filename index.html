@@ -20,11 +20,11 @@ header b{display:block}header small{color:var(--muted)}
 .msg{max-width:82%;padding:10px 14px;border-radius:18px;line-height:1.45;animation:in .2s ease}
 .them{align-self:flex-start;background:var(--them);border-bottom-left-radius:5px}
 .me{align-self:flex-end;background:var(--me);color:#fff;border-bottom-right-radius:5px}
-.sys{align-self:center;color:var(--red);font-size:13px;text-align:center;animation:in .3s ease;padding:6px 12px;border-radius:999px;background:color-mix(in srgb,var(--red) 10%,transparent)}
+.sys{align-self:center;color:var(--red);font-size:13px;text-align:center;animation:in .3s ease}
 .typing{color:var(--muted);letter-spacing:3px}
 @keyframes in{from{opacity:0;transform:translateY(6px)}}
 #replies{padding:12px 14px 18px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px;position:relative;min-height:172px;justify-content:flex-end}
-button{font:inherit;font-weight:500;padding:12px 16px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;text-align:left;transition:border-color .15s,transform .15s}
+button{font:inherit;font-weight:500;padding:12px 16px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;text-align:left}
 button:hover{border-color:var(--me)}
 button:focus-visible{outline:3px solid var(--me);outline-offset:2px}
 button.red{background:var(--red);border-color:var(--red);color:#fff;text-align:center}
@@ -39,13 +39,14 @@ button.red{background:var(--red);border-color:var(--red);color:#fff;text-align:c
 <main id="app">
   <header>
     <div class="avatar">?</div>
-    <div><b>M.E.K.</b><small id="status" aria-live="polite">çevrimiçi</small></div>
+    <div><b>Durum Değerlendirmesi</b><small id="status" aria-live="polite">çevrimiçi</small></div>
   </header>
   <div class="bar"><i id="bar"></i></div>
   <div id="chat" role="log" aria-live="polite"></div>
   <div id="replies"></div>
 </main>
 <script>
+// Soruları ve her cevaba verilecek tepkiyi buradan değiştirebilirsin.
 const questions = [
   {q:"Son zamanlarda iletişimimiz sence nasıl gidiyor?", a:[
     ["Gayet iyi gidiyor","Gayet iyi mi? İlginç bir bakış açısı."],
@@ -97,12 +98,6 @@ function choose(options){
     chat.scrollTop = chat.scrollHeight;
   });
 }
-function triggerShake(){
-  const app = $("app");
-  app.classList.remove("shake");
-  void app.offsetWidth;
-  app.classList.add("shake");
-}
 async function start(){
   chat.replaceChildren(); $("bar").style.width = "0";
   await say("Küçük bir durum değerlendirmesi yapacağız.");
@@ -113,7 +108,7 @@ async function start(){
     await say(q);
     const pick = await choose(a.map(x => x[0]));
     $("bar").style.width = (i + 1) / (questions.length + 1) * 100 + "%";
-    if (i === 4 && pick === 1) triggerShake();
+    if (i === 4 && pick === 1) $("app").classList.add("shake");
     await say(a[pick][1]);
   }
   await say("Engellenmeye hazır mısın?");
@@ -123,6 +118,7 @@ function finale(){
   replies.innerHTML = '<div class="arena" id="arena"><button class="red" id="block" style="width:100%">Evet, engelle</button><button id="run">Hayır, itiraz et</button></div>';
   const run = $("run"), arena = $("arena");
   let tries = 0;
+  // Buton yalnızca alt şeridin içinde kaçar, ekrandan taşmaz ve diğer butonu örtmez.
   const flee = e => {
     e.preventDefault();
     const max = arena.clientWidth - run.offsetWidth;
@@ -142,8 +138,7 @@ function finale(){
     add("Evet, engelle", "me");
     $("bar").style.width = "100%";
     await wait(600);
-    const time = new Date().toLocaleTimeString("tr-TR", {hour:"2-digit", minute:"2-digit"});
-    add(`Bu kişi seni engelledi · ${time}`, "sys");
+    add("Bu kişi seni engelledi.", "sys");
     $("status").textContent = "son görülme: artık göremezsin";
     await wait(900);
     add("Mesajın iletilemedi. Kod: 403", "sys");
