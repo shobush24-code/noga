@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Durum Değerlendirmesi</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#dfe4ee;--panel:#fff;--ink:#171b2b;--muted:#646b80;--them:#eef0f6;--me:#4338ca;--red:#d92d4a;--line:#e1e4ed}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0e101a;--panel:#181b29;--ink:#eef0f8;--muted:#9ba1b8;--them:#252a3d;--me:#5b4fe0;--red:#ff5b73;--line:#2c3146}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Figtree,system-ui,sans-serif;background:var(--bg);color:var(--ink);height:100dvh;display:grid;place-items:center}
+main{width:min(440px,100%);height:min(760px,100%);background:var(--panel);display:flex;flex-direction:column;overflow:hidden}
+@media(min-width:480px){main{height:min(760px,94dvh);border-radius:24px;box-shadow:0 20px 60px #0003}}
+header{display:flex;gap:12px;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line)}
+.avatar{width:42px;height:42px;border-radius:50%;background:var(--me);color:#fff;display:grid;place-items:center;font-weight:700}
+header b{display:block}header small{color:var(--muted)}
+.bar{height:3px;background:var(--line)}.bar i{display:block;height:100%;width:0;background:var(--red);transition:width .4s}
+#chat{flex:1;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:8px}
+.msg{max-width:82%;padding:10px 14px;border-radius:18px;line-height:1.45;animation:in .2s ease}
+.them{align-self:flex-start;background:var(--them);border-bottom-left-radius:5px}
+.me{align-self:flex-end;background:var(--me);color:#fff;border-bottom-right-radius:5px}
+.sys{align-self:center;color:var(--red);font-size:13px;text-align:center;animation:in .3s ease}
+.typing{color:var(--muted);letter-spacing:3px}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+#replies{padding:12px 14px 18px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px;position:relative;min-height:172px;justify-content:flex-end}
+button{font:inherit;font-weight:500;padding:12px 16px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;text-align:left}
+button:hover{border-color:var(--me)}
+button:focus-visible{outline:3px solid var(--me);outline-offset:2px}
+button.red{background:var(--red);border-color:var(--red);color:#fff;text-align:center}
+.arena{position:relative;height:96px}
+#run{position:absolute;left:50%;top:52px;transform:translateX(-50%);white-space:nowrap;text-align:center;transition:left .15s,top .15s}
+.shake{animation:shake .4s}
+@keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main id="app">
+  <header>
+    <div class="avatar">?</div>
+    <div><b>Durum Değerlendirmesi</b><small id="status" aria-live="polite">çevrimiçi</small></div>
+  </header>
+  <div class="bar"><i id="bar"></i></div>
+  <div id="chat" role="log" aria-live="polite"></div>
+  <div id="replies"></div>
+</main>
+<script>
+// Soruları ve her cevaba verilecek tepkiyi buradan değiştirebilirsin.
+const questions = [
+  {q:"Son zamanlarda iletişimimiz sence nasıl gidiyor?", a:[
+    ["Gayet iyi gidiyor","Gayet iyi mi? İlginç bir bakış açısı."],
+    ["Eskisi gibi değil","En azından bunda anlaştık."],
+    ["Pek umursamadım","Belli oluyordu zaten."]]},
+  {q:"Sence bu iletişime yeterince emek veriyor musun?", a:[
+    ["Evet, elimden geleni yapıyorum","Elinden gelen buysa… peki."],
+    ["Zaman zaman aksatıyorum","“Zaman zaman” çok iyimser oldu."],
+    ["Hayır, pek çaba göstermiyorum","Dürüstlük puanı kazandın. Sadece o."]]},
+  {q:"Son konuşmalarımızda bir gariplik hissettin mi?", a:[
+    ["Hayır, her şey normaldi","Gariplik tam olarak bu."],
+    ["Biraz soğukluk vardı sanki","Biraz mı? Kutuplar aradı."],
+    ["Fark etmedim bile","Bunu not ediyorum."]]},
+  {q:"Kendi tavırlarını hiç dışarıdan değerlendirdin mi?", a:[
+    ["Evet, bence gayet normalim","Jüri aynı fikirde değil."],
+    ["Bazen hatalı olabiliyorum","Bu bir başlangıç."],
+    ["Gerek duymuyorum","Cevabın kendisi yeterli oldu."]]},
+  {q:"Son soru. Aramız bozuk mu?", a:[
+    ["Evet","En azından farkındasın."],
+    ["Hayır","Bilemedin! Cevap evetti. Artık biliyorsun."]]}
+];
+const $ = id => document.getElementById(id);
+const chat = $("chat"), replies = $("replies");
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+function add(text, cls){
+  const d = document.createElement("div");
+  d.className = cls === "sys" ? "sys" : "msg " + cls;
+  d.textContent = text;
+  chat.append(d);
+  chat.scrollTop = chat.scrollHeight;
+  return d;
+}
+async function say(text){
+  $("status").textContent = "yazıyor…";
+  const t = add("•••", "them typing");
+  await wait(Math.min(400 + text.length * 14, 1200));
+  t.remove(); add(text, "them");
+  $("status").textContent = "çevrimiçi";
+}
+function choose(options){
+  return new Promise(resolve => {
+    replies.replaceChildren(...options.map((label, i) => {
+      const b = document.createElement("button");
+      b.textContent = label;
+      b.onclick = () => { replies.replaceChildren(); add(label, "me"); resolve(i); };
+      return b;
+    }));
+    chat.scrollTop = chat.scrollHeight;
+  });
+}
+async function start(){
+  chat.replaceChildren(); $("bar").style.width = "0";
+  await say("Küçük bir durum değerlendirmesi yapacağız.");
+  await say("Dürüst ol. Yaklaşık 45 saniye sürer.");
+  await choose(["Başla"]);
+  for (let i = 0; i < questions.length; i++){
+    const {q, a} = questions[i];
+    await say(q);
+    const pick = await choose(a.map(x => x[0]));
+    $("bar").style.width = (i + 1) / (questions.length + 1) * 100 + "%";
+    if (i === 4 && pick === 1) $("app").classList.add("shake");
+    await say(a[pick][1]);
+  }
+  await say("Engellenmeye hazır mısın?");
+  finale();
+}
+function finale(){
+  replies.innerHTML = '<div class="arena" id="arena"><button class="red" id="block" style="width:100%">Evet, engelle</button><button id="run">Hayır, itiraz et</button></div>';
+  const run = $("run"), arena = $("arena");
+  let tries = 0;
+  // Buton yalnızca alt şeridin içinde kaçar, ekrandan taşmaz ve diğer butonu örtmez.
+  const flee = e => {
+    e.preventDefault();
+    const max = arena.clientWidth - run.offsetWidth;
+    let x;
+    do { x = Math.random() * max; } while (Math.abs(x - run.offsetLeft + run.offsetWidth / 2) < 60 && max > 140);
+    run.style.transform = "none";
+    run.style.left = x + "px";
+    run.style.top = 50 + Math.random() * 4 + "px";
+    const lines = {1:"İtiraz butonu şu an müsait değil.", 4:"Hâlâ mı deniyorsun?", 8:"Azmini keşke daha önce görseydik."};
+    if (lines[++tries]) add(lines[tries], "them");
+  };
+  run.addEventListener("pointerenter", flee);
+  run.addEventListener("pointerdown", flee);
+  run.addEventListener("click", flee);
+  $("block").onclick = async () => {
+    replies.replaceChildren();
+    add("Evet, engelle", "me");
+    $("bar").style.width = "100%";
+    await wait(600);
+    add("Bu kişi seni engelledi.", "sys");
+    $("status").textContent = "son görülme: artık göremezsin";
+    await wait(900);
+    add("Mesajın iletilemedi. Kod: 403", "sys");
+    const again = document.createElement("button");
+    again.textContent = "Baştan başla";
+    again.onclick = () => { $("app").classList.remove("shake"); replies.replaceChildren(); $("status").textContent = "çevrimiçi"; start(); };
+    replies.append(again);
+  };
+}
+start();
+</script>
+</body>
+</html>
